@@ -51,7 +51,7 @@ def ask_sarow(message):
         chat_history.pop()
         return "Network Error: Thodi der baad try karein."
 
-HTML_PAGE = """<!DOCTYPE html>
+HTML_PAGE = r"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
