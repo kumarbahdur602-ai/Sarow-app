@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 API_KEY = os.environ.get("API_KEY", "")
 PORT = int(os.environ.get("PORT", 8080))
-URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
+URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent"
 
 personality = """
 Tumhara naam 'Sarow' hai. Tum ek friendly aur smart Study Helper ho.
