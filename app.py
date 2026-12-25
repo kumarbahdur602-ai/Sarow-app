@@ -23,7 +23,8 @@ def ask_sarow(message):
     if len(chat_history) > 12:
         del chat_history[:2]
     payload = {
-        "model": "llama-3.1-8b-instant",
+        "model":  "openai/gpt-oss-120b",
+    
         "messages": [{"role": "system", "content": personality}] + chat_history
     }
     data = json.dumps(payload).encode("utf-8")
