@@ -46,7 +46,8 @@ def ask_sarow(message):
         chat_history.pop()
         if e.code == 429:
             return "Thoda ruk jao! 10 second baad agla sawal pucho."
-        return f"API Error ({e.code}): Render mein apni Groq API Key check karein."
+        return f"API Error ({e.code}): {e.read().decode('utf-8', errors='ignore')}"
+    
     except Exception:
         chat_history.pop()
         return "Network Error: Thodi der baad try karein."
