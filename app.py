@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 API_KEY = os.environ.get("API_KEY", "")
 PORT = int(os.environ.get("PORT", 8080))
-URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent"
+URL = "https://api.groq.com/openai/v1/chat/completions"
 
 personality = """
 Tumhara naam 'Sarow' hai. Tum ek friendly aur smart Study Helper ho.
@@ -19,12 +19,12 @@ chat_history = []
 def ask_sarow(message):
     if not API_KEY:
         return "Error: Render mein API_KEY set nahi hai."
-    chat_history.append({"role": "user", "parts": [{"text": message}]})
-    if len(chat_history) > 16:
+    chat_history.append({"role": "user", "content": message})
+    if len(chat_history) > 12:
         del chat_history[:2]
     payload = {
-        "system_instruction": {"parts": [{"text": personality}]},
-        "contents": chat_history
+        "model": "llama-3.3-70b-versatile",
+        "messages": [{"role": "system", "content": personality}] + chat_history
     }
     data = json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(
@@ -32,21 +32,21 @@ def ask_sarow(message):
         data=data,
         headers={
             "Content-Type": "application/json",
-            "x-goog-api-key": API_KEY
+            "Authorization": f"Bearer {API_KEY}",
+            "User-Agent": "Mozilla/5.0"
         }
     )
     try:
         with urllib.request.urlopen(req, timeout=25) as response:
             result = json.loads(response.read().decode("utf-8"))
-            model_content = result["candidates"][0]["content"]
-            chat_history.append(model_content)
-            reply = "".join(p.get("text", "") for p in model_content.get("parts", []) if not p.get("thought"))
+            reply = result["choices"][0]["message"]["content"]
+            chat_history.append({"role": "assistant", "content": reply})
             return reply
     except urllib.error.HTTPError as e:
         chat_history.pop()
         if e.code == 429:
-            return "Thoda ruk jao! 1 minute baad agla sawal pucho (Free limit aa gayi hai)."
-        return f"API Error ({e.code}): Apni API Key check karein."
+            return "Thoda ruk jao! 10 second baad agla sawal pucho."
+        return f"API Error ({e.code}): Render mein apni Groq API Key check karein."
     except Exception:
         chat_history.pop()
         return "Network Error: Thodi der baad try karein."
