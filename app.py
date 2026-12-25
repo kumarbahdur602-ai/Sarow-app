@@ -4,10 +4,9 @@ import urllib.request
 import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-# API Key aur Port Render se apne aap aayenge
 API_KEY = os.environ.get("API_KEY", "")
 PORT = int(os.environ.get("PORT", 8080))
-URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent"
+URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
 
 personality = """
 Tumhara naam 'Sarow' hai. Tum ek friendly aur smart Study Helper ho.
@@ -21,7 +20,7 @@ def ask_sarow(message):
     if not API_KEY:
         return "Error: Render mein API_KEY set nahi hai."
     chat_history.append({"role": "user", "parts": [{"text": message}]})
-    if len(chat_history) > 20:
+    if len(chat_history) > 16:
         del chat_history[:2]
     payload = {
         "system_instruction": {"parts": [{"text": personality}]},
@@ -37,7 +36,7 @@ def ask_sarow(message):
         }
     )
     try:
-        with urllib.request.urlopen(req) as response:
+        with urllib.request.urlopen(req, timeout=25) as response:
             result = json.loads(response.read().decode("utf-8"))
             model_content = result["candidates"][0]["content"]
             chat_history.append(model_content)
@@ -45,6 +44,8 @@ def ask_sarow(message):
             return reply
     except urllib.error.HTTPError as e:
         chat_history.pop()
+        if e.code == 429:
+            return "Thoda ruk jao! 1 minute baad agla sawal pucho (Free limit aa gayi hai)."
         return f"API Error ({e.code}): Apni API Key check karein."
     except Exception:
         chat_history.pop()
@@ -59,23 +60,29 @@ HTML_PAGE = """<!DOCTYPE html>
 <title>Sarow - Study Helper</title>
 <style>
   body { font-family: sans-serif; margin: 0; background: #0f172a; color: #f8fafc; display: flex; flex-direction: column; height: 100vh; }
-  header { background: #1e293b; padding: 14px; text-align: center; font-size: 18px; font-weight: bold; border-bottom: 1px solid #334155; display: flex; justify-content: space-between; align-items: center; }
+  header { background: #1e293b; padding: 12px 14px; font-size: 17px; font-weight: bold; border-bottom: 1px solid #334155; display: flex; justify-content: space-between; align-items: center; }
+  .header-btns { display: flex; gap: 6px; }
   #chat { flex: 1; overflow-y: auto; padding: 15px; display: flex; flex-direction: column; gap: 10px; }
   .msg { max-width: 82%; padding: 10px 14px; border-radius: 14px; line-height: 1.4; white-space: pre-wrap; font-size: 15px; }
   .user { align-self: flex-end; background: #2563eb; color: white; }
   .bot { align-self: flex-start; background: #1e293b; border: 1px solid #334155; }
+  .typing { font-style: italic; color: #94a3b8; }
   .controls { display: flex; padding: 10px; background: #1e293b; gap: 8px; border-top: 1px solid #334155; }
   input { flex: 1; padding: 12px; border-radius: 20px; border: none; outline: none; font-size: 15px; background: #0f172a; color: white; }
   button { padding: 10px 14px; border: none; border-radius: 20px; font-weight: bold; cursor: pointer; font-size: 15px; }
   .send-btn { background: #2563eb; color: white; }
   .mic-btn { background: #ef4444; color: white; }
-  .quiz-btn { background: #10b981; color: white; font-size: 13px; padding: 6px 12px; }
+  .quiz-btn { background: #10b981; color: white; font-size: 13px; padding: 6px 10px; }
+  .stop-btn { background: #475569; color: white; font-size: 13px; padding: 6px 10px; }
 </style>
 </head>
 <body>
 <header>
-  <span>🤖 Sarow Study Helper</span>
-  <button class="quiz-btn" onclick="startQuiz()">📝 Quiz</button>
+  <span>🤖 Sarow</span>
+  <div class="header-btns">
+    <button class="stop-btn" onclick="window.speechSynthesis.cancel()">🔇 Stop</button>
+    <button class="quiz-btn" onclick="startQuiz()">📝 Quiz</button>
+  </div>
 </header>
 <div id="chat">
   <div class="msg bot">Namaste! Main Sarow hoon. Mic dabakar bolo ya apna sawal type karo!</div>
@@ -89,21 +96,41 @@ HTML_PAGE = """<!DOCTYPE html>
 <script>
 const chat = document.getElementById("chat");
 const inputBox = document.getElementById("inputBox");
+let selectedVoice = null;
 
-function addMsg(text, sender) {
+function loadMaleVoice() {
+  const voices = window.speechSynthesis.getVoices();
+  if (!voices.length) return;
+  const hindiVoices = voices.filter(v => v.lang.toLowerCase().includes("hi"));
+  selectedVoice =
+    hindiVoices.find(v => /male|hid|hie|madhur|hemant/i.test(v.name)) ||
+    hindiVoices[hindiVoices.length - 1] ||
+    voices.find(v => v.lang.toLowerCase().includes("en-in"));
+}
+
+window.speechSynthesis.onvoiceschanged = loadMaleVoice;
+loadMaleVoice();
+
+function addMsg(text, sender, extraClass = "") {
   const div = document.createElement("div");
-  div.className = "msg " + sender;
+  div.className = "msg " + sender + (extraClass ? " " + extraClass : "");
   div.textContent = text;
   chat.appendChild(div);
   chat.scrollTop = chat.scrollHeight;
+  return div;
 }
 
 function speak(text) {
   window.speechSynthesis.cancel();
-  const clean = text.replace(/[*#`_~-]/g, "");
+  const clean = text
+    .replace(/[*#`_~-]/g, "")
+    .replace(/[\u{1F600}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "")
+    .trim();
   const utter = new SpeechSynthesisUtterance(clean);
+  if (selectedVoice) utter.voice = selectedVoice;
   utter.lang = "hi-IN";
-  utter.rate = 1.0;
+  utter.rate = 0.95;
+  utter.pitch = 0.85;
   window.speechSynthesis.speak(utter);
 }
 
@@ -113,14 +140,22 @@ async function sendMessage(customText = null) {
   addMsg(text, "user");
   inputBox.value = "";
 
-  const res = await fetch("/chat", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message: text })
-  });
-  const data = await res.json();
-  addMsg(data.reply, "bot");
-  speak(data.reply);
+  const typingDiv = addMsg("Sarow soch raha hai...", "bot", "typing");
+
+  try {
+    const res = await fetch("/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: text })
+    });
+    const data = await res.json();
+    typingDiv.remove();
+    addMsg(data.reply, "bot");
+    speak(data.reply);
+  } catch (err) {
+    typingDiv.remove();
+    addMsg("Server connect nahi ho paya, thodi der baad try karein.", "bot");
+  }
 }
 
 function startQuiz() {
